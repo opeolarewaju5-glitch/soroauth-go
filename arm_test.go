@@ -1,6 +1,7 @@
 package soroauth
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stellar/go-stellar-sdk/xdr"
@@ -59,9 +60,9 @@ func TestAuthorizedFunctionTypeRoundTrip(t *testing.T) {
 		xdr.SorobanAuthorizedFunctionTypeSorobanAuthorizedFunctionTypeCreateContractV2HostFn,
 	}
 	for _, xdrType := range xdrTypes {
-		ft, err := AuthorizedFunctionTypeFromXDR(xdrType)
+		ft, err := FunctionTypeFromXDR(xdrType)
 		if err != nil {
-			t.Fatalf("AuthorizedFunctionTypeFromXDR(%v) error: %v", xdrType, err)
+			t.Fatalf("FunctionTypeFromXDR(%v) error: %v", xdrType, err)
 		}
 		got, err := ft.ToXDR()
 		if err != nil {
@@ -77,12 +78,12 @@ func TestAuthorizedFunctionTypeRoundTrip(t *testing.T) {
 // function type returns ErrUnsupportedFunctionType (fail-closed, not a zero
 // value).
 func TestAuthorizedFunctionTypeFromXDRUnknown(t *testing.T) {
-	_, err := AuthorizedFunctionTypeFromXDR(xdr.SorobanAuthorizedFunctionType(999))
+	_, err := FunctionTypeFromXDR(xdr.SorobanAuthorizedFunctionType(999))
 	if err == nil {
 		t.Error("expected ErrUnsupportedFunctionType for unknown XDR type, got nil")
 	}
-	if err != ErrUnsupportedFunctionType {
-		t.Errorf("got error %v, want ErrUnsupportedFunctionType", err)
+	if !errors.Is(err, ErrUnsupportedFunctionType) {
+		t.Errorf("got error %v, want it to wrap ErrUnsupportedFunctionType", err)
 	}
 }
 
@@ -94,8 +95,8 @@ func TestAuthorizedFunctionTypeToXDRUnknown(t *testing.T) {
 	if err == nil {
 		t.Error("expected ErrUnsupportedFunctionType for unknown AuthorizedFunctionType, got nil")
 	}
-	if err != ErrUnsupportedFunctionType {
-		t.Errorf("got error %v, want ErrUnsupportedFunctionType", err)
+	if !errors.Is(err, ErrUnsupportedFunctionType) {
+		t.Errorf("got error %v, want it to wrap ErrUnsupportedFunctionType", err)
 	}
 }
 
@@ -113,7 +114,7 @@ func TestAuthorizedFunctionTypeCoversAllXDRValues(t *testing.T) {
 			continue
 		}
 		xdrVal := xdr.SorobanAuthorizedFunctionType(i)
-		_, err := AuthorizedFunctionTypeFromXDR(xdrVal)
+		_, err := FunctionTypeFromXDR(xdrVal)
 		if err != nil {
 			t.Errorf("XDR SorobanAuthorizedFunctionType value %d is valid in the SDK but has no AuthorizedFunctionType constant", i)
 			uncovered++

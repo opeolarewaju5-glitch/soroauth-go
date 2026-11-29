@@ -258,51 +258,42 @@ func Inspect(entry xdr.SorobanAuthorizationEntry) (EntryInfo, error) {
 	return info, nil
 }
 
-// isNodeFullySigned reports whether a delegate node and all its nested nodes
-// have signatures. depth is bounded by MaxDecodeDepth.
-func isNodeFullySigned(nodes []NodeInfo, depth int) (bool, error) {
-	for i := range nodes {
-		if !nodes[i].Signed {
-			return false, nil
-		}
-		ok, err := isNodeFullySigned(nodes[i].Nested, depth+1)
-		if err != nil {
-			return false, err
-		}
-		if !ok {
-			return false, nil
-		}
-	}
-	return true, nil
-}
-
-// IsFullySigned reports whether every node of an authorization entry that
-// requires a signature has one. It reuses Inspect's report so the two cannot
-// disagree about what "signed" means.
+// IsFullySigned reports whether every credential node in the entry that
+// requires a signature already carries one.
 //
-// A source-account entry does not require a signature (the transaction envelope
-// covers it), so IsFullySigned returns true for such entries.
+// A source-account entry never requires a signature — the transaction
+// envelope's own signature covers it — so it is reported as fully signed.
+// For all address arms, the top-level node and every delegate at every
+// nesting depth must carry a signature; an empty ScvVec counts as unsigned,
+// consistent with Inspect's own definition.
 //
-// An empty ScvVec counts as unsigned, consistent with Inspect.
-//
-// The function returns an error only when Inspect itself would, for example
-// when the entry exceeds MaxDecodeDepth.
+// IsFullySigned re-uses Inspect's report so the two cannot disagree: if Inspect
+// says a node is Signed, IsFullySigned counts it. It does not re-walk the XDR.
 func IsFullySigned(entry xdr.SorobanAuthorizationEntry) (bool, error) {
-	if entry.Credentials.Type == xdr.SorobanCredentialsTypeSorobanCredentialsSourceAccount {
-		return true, nil
-	}
 	info, err := Inspect(entry)
 	if err != nil {
 		return false, err
 	}
+	if info.CredentialType == CredentialTypeSourceAccount {
+		return true, nil
+	}
 	if !info.TopLevelSigned {
 		return false, nil
 	}
-	ok, err := isNodeFullySigned(info.Delegates, 1)
-	if err != nil {
-		return false, err
+	return allNodesSigned(info.Delegates), nil
+}
+
+// allNodesSigned returns true when every NodeInfo at every depth is Signed.
+func allNodesSigned(nodes []NodeInfo) bool {
+	for _, n := range nodes {
+		if !n.Signed {
+			return false
+		}
+		if !allNodesSigned(n.Nested) {
+			return false
+		}
 	}
-	return ok, nil
+	return true
 }
 
 // String renders the entry info for a terminal, verdict first.
